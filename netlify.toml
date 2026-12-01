@@ -27,7 +27,7 @@ status = 200
 force = true
 
 [[redirects]]
-from = "/api/games/:id"
-to = "/.netlify/functions/detail?id=:id"
+from = "/api/games/*"
+to = "/.netlify/functions/detail?id=:splat"
 status = 200
 force = true
