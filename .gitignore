@@ -1,4 +1,7 @@
 # Logs
+.env
+.netlify
+
 logs
 *.log
 npm-debug.log*
@@ -23,5 +26,3 @@ dist-ssr
 *.sln
 *.sw?
 
-.env
-.netlify
