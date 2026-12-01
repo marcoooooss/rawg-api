@@ -1,0 +1,33 @@
+[build]
+command = "npm run build"
+publish = "dist"
+functions = "netlify/functions"
+
+[dev]
+command = "npm run dev:vite"
+targetPort = 5173
+port = 8888
+
+[[redirects]]
+from = "/api/games/popular"
+to = "/.netlify/functions/popular"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/games/search"
+to = "/.netlify/functions/search"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/games/filters"
+to = "/.netlify/functions/filters"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/games/:id"
+to = "/.netlify/functions/detail?id=:id"
+status = 200
+force = true
