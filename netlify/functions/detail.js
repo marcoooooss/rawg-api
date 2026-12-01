@@ -13,7 +13,12 @@ export async function handler(event) {
     return methodError
   }
 
-  const idResult = parseGameId(getQuery(event).id)
+  const queryId = getQuery(event).id
+  const pathSegments = typeof event.path === 'string'
+    ? event.path.split('/').filter(Boolean)
+    : []
+  const pathId = pathSegments[pathSegments.length - 1]
+  const idResult = parseGameId(queryId ?? pathId)
   if (idResult.error) {
     return jsonResponse(400, { error: idResult.error })
   }
