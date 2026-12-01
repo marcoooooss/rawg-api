@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getPopularGames } from './api/games.js'
+import {
+  getGameFilterOptions,
+  getPopularGames,
+  getSearchResults,
+} from './api/games.js'
 import GameCard from './components/GameCard.jsx'
 import GameDetailModal from './components/GameDetailModal.jsx'
 import './App.css'
@@ -9,6 +13,15 @@ const INITIAL_PAGE = 1
 function App() {
   const [page, setPage] = useState(INITIAL_PAGE)
   const [requestNumber, setRequestNumber] = useState(0)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [submittedSearch, setSubmittedSearch] = useState('')
+  const [filters, setFilters] = useState({ genres: [], platforms: [] })
+  const [filterOptionsRequestNumber, setFilterOptionsRequestNumber] = useState(0)
+  const [filterOptionsRequest, setFilterOptionsRequest] = useState({
+    status: 'loading',
+    options: null,
+    errorMessage: '',
+  })
   const [selectedGameId, setSelectedGameId] = useState(null)
   const openerRef = useRef(null)
   const [request, setRequest] = useState({
@@ -17,12 +30,55 @@ function App() {
     catalog: null,
     errorMessage: '',
   })
-  const requestKey = `${page}:${requestNumber}`
+  const filterKey = JSON.stringify([filters.genres, filters.platforms])
+  const requestKey = JSON.stringify([
+    page,
+    requestNumber,
+    submittedSearch,
+    filters.genres,
+    filters.platforms,
+  ])
 
   useEffect(() => {
     const controller = new AbortController()
 
-    getPopularGames({ page, signal: controller.signal })
+    getGameFilterOptions({ signal: controller.signal })
+      .then((options) => {
+        if (!controller.signal.aborted) {
+          setFilterOptionsRequest({
+            status: 'success',
+            options,
+            errorMessage: '',
+          })
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted && error?.name !== 'AbortError') {
+          setFilterOptionsRequest({
+            status: 'error',
+            options: null,
+            errorMessage: error.message || 'No se pudieron cargar los filtros.',
+          })
+        }
+      })
+
+    return () => controller.abort()
+  }, [filterOptionsRequestNumber])
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    const options = {
+      page,
+      genres: filters.genres,
+      platforms: filters.platforms,
+      signal: controller.signal,
+    }
+    const gamesRequest = submittedSearch
+      ? getSearchResults({ ...options, query: submittedSearch })
+      : getPopularGames(options)
+
+    gamesRequest
       .then((result) => {
         if (!controller.signal.aborted) {
           setRequest({
@@ -45,10 +101,53 @@ function App() {
       })
 
     return () => controller.abort()
-  }, [page, requestKey, requestNumber])
+  }, [
+    page,
+    requestKey,
+    requestNumber,
+    submittedSearch,
+    filters.genres,
+    filters.platforms,
+    filterKey,
+  ])
 
   function retryCatalog() {
     setRequestNumber((current) => current + 1)
+  }
+
+  function retryFilterOptions() {
+    setFilterOptionsRequestNumber((current) => current + 1)
+  }
+
+  function submitSearch(event) {
+    event.preventDefault()
+    setPage(INITIAL_PAGE)
+    setSubmittedSearch(searchTerm.trim())
+  }
+
+  function resetSearch() {
+    setSearchTerm('')
+    setSubmittedSearch('')
+    setPage(INITIAL_PAGE)
+  }
+
+  function updateFilter(filterName, value, checked) {
+    setPage(INITIAL_PAGE)
+    setFilters((current) => {
+      const selectedValues = new Set(current[filterName])
+      if (checked) {
+        selectedValues.add(value)
+      } else {
+        selectedValues.delete(value)
+      }
+
+      return { ...current, [filterName]: [...selectedValues] }
+    })
+  }
+
+  function clearFilters() {
+    setPage(INITIAL_PAGE)
+    setFilters({ genres: [], platforms: [] })
   }
 
   function showPreviousPage() {
@@ -76,6 +175,10 @@ function App() {
   const catalog = currentRequest ? request.catalog : null
   const errorMessage = currentRequest ? request.errorMessage : ''
   const games = catalog?.results ?? []
+  const filterOptions = filterOptionsRequest.options
+  const hasActiveFilters = filters.genres.length > 0 || filters.platforms.length > 0
+  const hasActiveQuery = submittedSearch.length > 0
+  const hasActiveDiscovery = hasActiveQuery || hasActiveFilters
   const totalPages = catalog
     ? Math.max(1, Math.ceil(catalog.count / catalog.pageSize))
     : 1
@@ -113,13 +216,111 @@ function App() {
           <div className="section-heading">
             <div>
               <p className="eyebrow">LO QUE ESTÁ JUGANDO LA COMUNIDAD</p>
-              <h2 id="catalog-title">Juegos populares<span className="heading-period">.</span></h2>
+              <h2 id="catalog-title">
+                {hasActiveQuery ? 'Resultados de búsqueda' : hasActiveFilters ? 'Juegos filtrados' : 'Juegos populares'}
+                <span className="heading-period">.</span>
+              </h2>
             </div>
             {status === 'success' && (
               <p className="result-count">
                 {catalog.count.toLocaleString('es-ES')} juegos en RAWG
               </p>
             )}
+          </div>
+
+          <div className="discovery-tools">
+            <form className="search-form" role="search" onSubmit={submitSearch}>
+              <label className="visually-hidden" htmlFor="game-search">Buscar videojuegos</label>
+              <span className="search-icon" aria-hidden="true">⌕</span>
+              <input
+                id="game-search"
+                type="search"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                placeholder="Busca un videojuego…"
+                maxLength={100}
+              />
+              {searchTerm && (
+                <button
+                  className="search-clear"
+                  type="button"
+                  onClick={resetSearch}
+                  aria-label="Limpiar búsqueda"
+                >
+                  ×
+                </button>
+              )}
+              <button className="button button-primary search-submit" type="submit">
+                Buscar
+              </button>
+            </form>
+
+            <div className="filter-toolbar">
+              <span className="filter-caption">FILTRAR POR</span>
+              {filterOptionsRequest.status === 'loading' && (
+                <span className="filter-status" role="status">Cargando filtros…</span>
+              )}
+              {filterOptionsRequest.status === 'error' && (
+                <span className="filter-status filter-error" role="alert">
+                  {filterOptionsRequest.errorMessage}
+                  <button type="button" onClick={retryFilterOptions}>Reintentar</button>
+                </span>
+              )}
+              {filterOptionsRequest.status === 'success' && filterOptions && (
+                <>
+                  <details className="filter-menu">
+                    <summary>
+                      Géneros
+                      {filters.genres.length > 0 && <span className="filter-count">{filters.genres.length}</span>}
+                    </summary>
+                    <div className="filter-options">
+                      {filterOptions.genres.map((genre) => (
+                        <label key={genre.id} className="filter-option">
+                          <input
+                            type="checkbox"
+                            checked={filters.genres.includes(genre.slug)}
+                            onChange={(event) => updateFilter('genres', genre.slug, event.target.checked)}
+                          />
+                          <span>{genre.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                  <details className="filter-menu">
+                    <summary>
+                      Plataformas
+                      {filters.platforms.length > 0 && <span className="filter-count">{filters.platforms.length}</span>}
+                    </summary>
+                    <div className="filter-options">
+                      {filterOptions.platforms.map((platform) => (
+                        <label key={platform.id} className="filter-option">
+                          <input
+                            type="checkbox"
+                            checked={filters.platforms.includes(String(platform.id))}
+                            onChange={(event) => updateFilter(
+                              'platforms',
+                              String(platform.id),
+                              event.target.checked,
+                            )}
+                          />
+                          <span>{platform.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                  {hasActiveFilters && (
+                    <button className="clear-filters" type="button" onClick={clearFilters}>
+                      Limpiar filtros
+                    </button>
+                  )}
+                  {hasActiveQuery && (
+                    <button className="clear-filters" type="button" onClick={resetSearch}>
+                      Limpiar búsqueda
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
           {status === 'loading' && (
@@ -149,8 +350,22 @@ function App() {
           {status === 'success' && games.length === 0 && (
             <div className="message-panel" role="status">
               <span className="message-icon" aria-hidden="true">○</span>
-              <h3>No hay juegos para mostrar</h3>
-              <p>Vuelve a intentarlo dentro de un momento.</p>
+              <h3>{hasActiveQuery ? 'No encontramos videojuegos' : 'No hay juegos para mostrar'}</h3>
+              <p>
+                {hasActiveQuery
+                  ? `No hay resultados para «${submittedSearch}». Prueba otra búsqueda o cambia los filtros.`
+                  : hasActiveFilters
+                    ? 'No hay juegos que coincidan con estos filtros. Prueba otras opciones.'
+                    : 'Vuelve a intentarlo dentro de un momento.'}
+              </p>
+              {hasActiveDiscovery && (
+                <button className="button button-secondary" type="button" onClick={() => {
+                  resetSearch()
+                  clearFilters()
+                }}>
+                  Limpiar búsqueda y filtros
+                </button>
+              )}
             </div>
           )}
 

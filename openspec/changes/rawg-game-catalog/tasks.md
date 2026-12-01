@@ -15,7 +15,7 @@
 
 ## 3. Search, Filters, and Final Audit (Branch: `feature/search-filters`)
 
-- [ ] **3.1** Implement search by game title connected to the serverless endpoint.
-- [ ] **3.2** Implement genre and platform filters combinable with catalog browsing and search.
-- [ ] **Security Task 3:** Perform a personal code audit before pushing to GitHub (search the entire codebase and git history to ensure no real API key string is exposed, and audit dependencies with `npm audit`).
-- [ ] **3.3** Run test suite, linter, and production build; inspect the live/local app with DevTools (`F12` -> Network) to confirm the browser bundle and network requests do not contain `RAWG_API_KEY`.
+- [x] **3.1** Implement search by game title connected to the serverless endpoint.
+- [x] **3.2** Implement genre and platform filters combinable with catalog browsing and search.
+- [x] **Security Task 3:** Perform a personal code audit before pushing to GitHub (search the entire codebase and git history to ensure no real API key string is exposed, and audit dependencies with `npm audit`).
+- [x] **3.3** Run test suite, linter, and production build; inspect the live/local app with DevTools (`F12` -> Network) to confirm the browser bundle and network requests do not contain `RAWG_API_KEY`.

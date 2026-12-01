@@ -1,11 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.jsx'
-import { getGameDetails, getPopularGames } from './api/games.js'
+import {
+  getGameDetails,
+  getGameFilterOptions,
+  getPopularGames,
+  getSearchResults,
+} from './api/games.js'
 
 vi.mock('./api/games.js', () => ({
   getGameDetails: vi.fn(),
+  getGameFilterOptions: vi.fn(),
   getPopularGames: vi.fn(),
+  getSearchResults: vi.fn(),
 }))
 
 const game = {
@@ -19,6 +26,10 @@ const game = {
 describe('popular games catalog', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    getGameFilterOptions.mockResolvedValue({
+      genres: [{ id: 1, name: 'Action', slug: 'action' }],
+      platforms: [{ id: 4, name: 'PC' }],
+    })
   })
 
   it('shows loading, then displays games and advances through pages', async () => {
@@ -121,5 +132,62 @@ describe('popular games catalog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar ficha' }))
     expect(dialog).not.toBeInTheDocument()
     expect(openButton).toHaveFocus()
+  })
+
+  it('searches by title and combines genre and platform filters', async () => {
+    const hades = { ...game, id: 2, name: 'Hades' }
+    getPopularGames.mockResolvedValue({
+      count: 1,
+      pageSize: 20,
+      hasNextPage: false,
+      results: [game],
+    })
+    getSearchResults.mockResolvedValue({
+      count: 1,
+      pageSize: 20,
+      hasNextPage: false,
+      results: [hades],
+    })
+
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hollow Knight' })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar videojuegos' }), {
+      target: { value: 'Hades' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+
+    expect(await screen.findByRole('heading', { name: 'Hades' })).toBeInTheDocument()
+    expect(getSearchResults).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: 'Hades',
+        page: 1,
+        genres: [],
+        platforms: [],
+      }),
+    )
+
+    fireEvent.click(screen.getByText('Géneros'))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Action' }))
+    await waitFor(() => {
+      expect(getSearchResults).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          query: 'Hades',
+          genres: ['action'],
+          platforms: [],
+        }),
+      )
+    })
+
+    fireEvent.click(screen.getByText('Plataformas'))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'PC' }))
+    await waitFor(() => {
+      expect(getSearchResults).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          query: 'Hades',
+          genres: ['action'],
+          platforms: ['4'],
+        }),
+      )
+    })
   })
 })
